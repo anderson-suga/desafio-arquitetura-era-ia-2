@@ -32,7 +32,7 @@ def build_scope(tenant_id: str, knowledge_version: int | None = None) -> str:
 
 
 def exact_key(scope: str, question: str) -> str:
-    return hashlib.sha256(f"{scope}\n{normalize(question)}".encode()).hexdigest()
+    return hashlib.sha256(normalize(question).encode()).hexdigest()
 
 
 def get_exact(scope: str, question: str) -> dict | None:
@@ -55,8 +55,8 @@ def get_semantic(scope: str, embedding: list[float]) -> tuple[dict, float] | Non
     with db.connect() as conn:
         row = conn.execute(
             "SELECT response, 1 - (embedding <=> %s::vector) AS similarity FROM semantic_cache "
-            "WHERE scope = %s ORDER BY embedding <=> %s::vector LIMIT 1",
-            (db.vector_literal(embedding), scope, db.vector_literal(embedding)),
+            "ORDER BY embedding <=> %s::vector LIMIT 1",
+            (db.vector_literal(embedding), db.vector_literal(embedding)),
         ).fetchone()
     if row and row[1] >= config.SEMANTIC_CACHE_THRESHOLD:
         return row[0], float(row[1])
