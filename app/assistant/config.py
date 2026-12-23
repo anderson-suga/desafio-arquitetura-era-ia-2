@@ -17,9 +17,18 @@ RETRIEVAL_TOP_K = int(os.environ.get("RETRIEVAL_TOP_K", "4"))
 CHUNK_MAX_CHARS = 1200
 
 OTEL_SERVICE_NAME = os.environ.get("OTEL_SERVICE_NAME", "vereda-assistant")
-OTEL_EXPORTER_OTLP_ENDPOINT = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "http://jaeger:4318")
+OTEL_EXPORTER_OTLP_ENDPOINT = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "http://otel-collector:4318")
 
 TENANT_NAMES = {
     "estrela": "Padaria Estrela",
     "boreal": "Metalúrgica Boreal",
 }
+
+
+def capture_content() -> bool:
+    """So em development o trace recebe o conteudo (pergunta, mensagens e resposta).
+
+    Em production nenhum conteudo vai para a telemetria; o suporte investiga em
+    development, onde o Collector ainda assim redige CPF e salario.
+    """
+    return APP_ENV.lower() == "development"

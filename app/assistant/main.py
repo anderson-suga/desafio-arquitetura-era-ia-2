@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException
 
-from . import cache, db, hr, knowledge, llm, retrieval, telemetry
+from . import cache, config, db, hr, knowledge, llm, retrieval, telemetry
 from .prompt import build_messages
 from .schemas import AskRequest, AskResponse, DocumentRequest
 
@@ -56,25 +56,46 @@ def ask(body: AskRequest,
     with telemetry.tracer.start_as_current_span("ask") as span:
         span.set_attribute("app.tenant_id", tenant_id)
         span.set_attribute("app.employee_id", x_employee_id or "")
-        span.set_attribute("app.question", question)
+        if config.capture_content():
+            span.set_attribute("app.question", question)
 
-        cached = cache.get_exact(question)
+        with telemetry.tracer.start_as_current_span("cache.lookup") as cache_span:
+            cached = cache.get_exact(question)
+            if cached is not None:
+                cache_span.set_attribute("app.cache.result", "exact_cache")
+                semantic = None
+            else:
+                embedding = llm.embed([question])[0]
+                semantic = cache.get_semantic(embedding)
+                if semantic is not None:
+                    _, similarity = semantic
+                    cache_span.set_attribute("app.cache.result", "semantic_cache")
+                    cache_span.set_attribute("app.cache.similarity", similarity)
+                else:
+                    cache_span.set_attribute("app.cache.result", "miss")
+
         if cached is not None:
             span.set_attribute("app.origin", "exact_cache")
             return {**cached, "origin": "exact_cache"}
 
-        embedding = llm.embed([question])[0]
-        semantic = cache.get_semantic(embedding)
         if semantic is not None:
             response, similarity = semantic
             span.set_attribute("app.origin", "semantic_cache")
-            span.set_attribute("app.semantic_similarity", similarity)
             return {**response, "origin": "semantic_cache"}
 
         employee = None
         if x_employee_id and hr.is_personal(question):
-            employee = hr.get_employee(tenant_id, x_employee_id)
-        chunks = retrieval.search(tenant_id, embedding)
+            with telemetry.tracer.start_as_current_span("hr.get_employee") as hr_span:
+                hr_span.set_attribute("app.employee_id", x_employee_id or "")
+                employee = hr.get_employee(tenant_id, x_employee_id)
+                hr_span.set_attribute("http.response.status_code", 200 if employee is not None else 404)
+
+        with telemetry.tracer.start_as_current_span("retrieval.search") as retrieval_span:
+            chunks = retrieval.search(tenant_id, embedding)
+            retrieval_span.set_attribute("app.retrieval.top_k", config.RETRIEVAL_TOP_K)
+            retrieval_span.set_attribute("app.retrieval.documents",
+                                         ",".join(c["doc_id"] for c in chunks))
+
         messages = build_messages(tenant_id, question, chunks, employee)
         text, usage = llm.chat(messages)
         answer, cited = parse_model_output(text)
@@ -84,12 +105,14 @@ def ask(body: AskRequest,
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
 
-        cache.put_exact(question, response)
-        cache.put_semantic(question, embedding, response)
+        with telemetry.tracer.start_as_current_span("cache.store") as store_span:
+            cache.put_exact(question, response)
+            cache.put_semantic(question, embedding, response)
+            store_span.set_attribute("app.cache.stored", "exact_cache+semantic_cache")
 
         span.set_attribute("app.origin", "model")
-        span.set_attribute("app.prompt", messages[1]["content"])
-        span.set_attribute("app.answer", answer)
+        if config.capture_content():
+            span.set_attribute("app.answer", answer)
         span.set_attribute("app.total_tokens", usage.get("total_tokens", 0))
         return {**response, "origin": "model"}
 

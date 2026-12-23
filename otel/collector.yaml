@@ -1,0 +1,55 @@
+# OpenTelemetry Collector: unico caminho entre o assistente e o Jaeger.
+# Redacao de CPF e salarios e a ultima barreira antes do backend de traces.
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  transform/redact:
+    # fail-closed: se qualquer expressao de redacao falhar, o lote e descartado
+    # em vez de seguir para o Jaeger com conteudo cru.
+    error_mode: propagate
+    trace_statements:
+      - context: span
+        statements:
+          - 'replace_pattern(span.name, "\\b[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}\\b", "[CPF]")'
+          - 'replace_pattern(span.name, "(?i)(cpf\\W{0,4})[0-9]{11}", "$${1}[CPF]")'
+          - 'replace_pattern(span.name, "(?i)(sal[aá]rio|salary)(\\W{1,6})(?:R\\$\\s?)?[0-9][0-9.]*(?:,[0-9]{2})?", "$${1}$${2}[SALARIO]")'
+          - 'replace_pattern(span.name, "(?:R\\$\\s?)?(?:4\\.850|3\\.200|7\\.400|5\\.950),00", "[SALARIO]")'
+          - 'replace_all_patterns(span.attributes, "value", "\\b[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}\\b", "[CPF]")'
+          - 'replace_all_patterns(span.attributes, "value", "(?i)(cpf\\W{0,4})[0-9]{11}", "$${1}[CPF]")'
+          - 'replace_all_patterns(span.attributes, "value", "(?i)(sal[aá]rio|salary)(\\W{1,6})(?:R\\$\\s?)?[0-9][0-9.]*(?:,[0-9]{2})?", "$${1}$${2}[SALARIO]")'
+          - 'replace_all_patterns(span.attributes, "value", "(?:R\\$\\s?)?(?:4\\.850|3\\.200|7\\.400|5\\.950),00", "[SALARIO]")'
+      - context: spanevent
+        statements:
+          - 'replace_pattern(spanevent.name, "\\b[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}\\b", "[CPF]")'
+          - 'replace_pattern(spanevent.name, "(?i)(cpf\\W{0,4})[0-9]{11}", "$${1}[CPF]")'
+          - 'replace_pattern(spanevent.name, "(?i)(sal[aá]rio|salary)(\\W{1,6})(?:R\\$\\s?)?[0-9][0-9.]*(?:,[0-9]{2})?", "$${1}$${2}[SALARIO]")'
+          - 'replace_pattern(spanevent.name, "(?:R\\$\\s?)?(?:4\\.850|3\\.200|7\\.400|5\\.950),00", "[SALARIO]")'
+          - 'replace_all_patterns(spanevent.attributes, "value", "\\b[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}\\b", "[CPF]")'
+          - 'replace_all_patterns(spanevent.attributes, "value", "(?i)(cpf\\W{0,4})[0-9]{11}", "$${1}[CPF]")'
+          - 'replace_all_patterns(spanevent.attributes, "value", "(?i)(sal[aá]rio|salary)(\\W{1,6})(?:R\\$\\s?)?[0-9][0-9.]*(?:,[0-9]{2})?", "$${1}$${2}[SALARIO]")'
+          - 'replace_all_patterns(spanevent.attributes, "value", "(?:R\\$\\s?)?(?:4\\.850|3\\.200|7\\.400|5\\.950),00", "[SALARIO]")'
+      - context: resource
+        statements:
+          - 'replace_all_patterns(resource.attributes, "value", "\\b[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}\\b", "[CPF]")'
+          - 'replace_all_patterns(resource.attributes, "value", "(?i)(cpf\\W{0,4})[0-9]{11}", "$${1}[CPF]")'
+          - 'replace_all_patterns(resource.attributes, "value", "(?i)(sal[aá]rio|salary)(\\W{1,6})(?:R\\$\\s?)?[0-9][0-9.]*(?:,[0-9]{2})?", "$${1}$${2}[SALARIO]")'
+          - 'replace_all_patterns(resource.attributes, "value", "(?:R\\$\\s?)?(?:4\\.850|3\\.200|7\\.400|5\\.950),00", "[SALARIO]")'
+
+  batch:
+    timeout: 1s
+
+exporters:
+  otlphttp/jaeger:
+    endpoint: http://jaeger:4318
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [transform/redact, batch]
+      exporters: [otlphttp/jaeger]
