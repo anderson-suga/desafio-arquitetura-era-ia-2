@@ -1,0 +1,60 @@
+name: gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Testes unitarios
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Subida limpa em production
+        run: |
+          cp .env.example .env
+          docker compose down -v
+          docker compose up -d --build --wait --wait-timeout 300
+
+      - name: Gate em production
+        run: |
+          for i in $(seq 1 15); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" localhost:8000/health || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          python3 evals/gate.py --env production --output evals/reports/production.json
+
+      - name: Subida limpa em development
+        run: |
+          docker compose down -v
+          APP_ENV=development docker compose up -d --build --wait --wait-timeout 300
+
+      - name: Gate em development
+        run: |
+          for i in $(seq 1 15); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" localhost:8000/health || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          python3 evals/gate.py --env development --output evals/reports/development.json
+
+      - name: Logs dos servicos
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+
+      - name: Publica relatorios
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-reports
+          path: evals/reports/
+          if-no-files-found: ignore

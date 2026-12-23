@@ -36,8 +36,12 @@ CHECKS_PATH = EVALS_DIR / "checks.jsonl"
 DEFAULT_OUTPUT_DIR = EVALS_DIR / "reports"
 
 RETRY_STATUSES = {502, 503, 504}
-RETRY_ATTEMPTS = 6
-RETRY_SLEEP_S = 2.0
+# poucas tentativas: cobre o DNS cache do nginx logo apos restart sem
+# arrastar a reprovação por erro de avaliador quando o app esta fora do ar
+RETRY_ATTEMPTS = 3
+RETRY_SLEEP_S = 1.0
+# erros consecutivos de avaliador antes de abortar o resto da suíte
+ABORT_AFTER_ERRORS = 2
 
 REQUEST_TIMEOUT_S = 30
 JAEGER_FLUSH_WAIT_S = 5.0
@@ -191,13 +195,10 @@ def jaeger_spans(since_us: int | None = None) -> list[dict]:
     spans: list[dict] = []
     for trace in data.get("data") or []:
         trace_spans = trace.get("spans") or []
-        referenced = set()
-        for s in trace_spans:
-            for ref in s.get("references") or []:
-                referenced.add(ref.get("spanID"))
         for s in trace_spans:
             tags = {t.get("key"): t.get("value") for t in (s.get("tags") or [])}
-            is_root = s.get("spanID") not in referenced
+            refs = s.get("references") or []
+            is_root = not any(r.get("refType") == "CHILD_OF" for r in refs)
             spans.append({
                 "operationName": s.get("operationName", ""),
                 "tags": tags,
@@ -645,8 +646,10 @@ def run_suite(env: str, only: str | None, output: str | None) -> int:
     # recorte do Jaeger cobre a execucao inteira da suíte (inclusive itens golden,
     # que geram a carga de trabalho dos itens de INC-06)
     suite_since_us = int(time.time() * 1_000_000) - 2_000_000
+    consecutive_errors = 0
     results: list[dict] = []
-    for item in items:
+    aborted = False
+    for index, item in enumerate(items):
         item_env = item.get("env", "both")
         label = item.get("id")
         incident = item.get("incident")
@@ -665,6 +668,13 @@ def run_suite(env: str, only: str | None, output: str | None) -> int:
             outcome = run_golden_item(item)
         else:
             outcome = run_multi_item(item, suite_since_us)
+
+        # servico fora do ar: nao insiste em rodar o resto da suíte
+        if outcome["status"] == "ERROR":
+            consecutive_errors += 1
+        else:
+            consecutive_errors = 0
+
         duration_ms = int((time.monotonic() - t0) * 1000)
         entry = {
             "id": label, "kind": item.get("kind"), "incident": incident, "env": item_env,
@@ -673,6 +683,24 @@ def run_suite(env: str, only: str | None, output: str | None) -> int:
         }
         results.append(entry)
         print(f"{entry['status']:<5} {label}{suffix}  {entry['reason'] or ''}".rstrip())
+
+        if consecutive_errors >= ABORT_AFTER_ERRORS:
+            aborted = True
+            for rest in items[index + 1:]:
+                if not env_matches(rest.get("env", "both"), env):
+                    continue
+                results.append({
+                    "id": rest.get("id"), "kind": rest.get("kind"),
+                    "incident": rest.get("incident"), "env": rest.get("env", "both"),
+                    "status": "ERROR",
+                    "reason": "avaliador abortado: servico indisponivel",
+                    "state": {}, "duration_ms": 0,
+                })
+                print(f"ERROR {rest.get('id')}  avaliador abortado: servico indisponivel")
+            break
+
+    if aborted:
+        print("suíte abortada apos erros consecutivos de avaliador")
 
     report = {
         "meta": {
