@@ -3,7 +3,7 @@
 - Aberto em: 2026-12-22
 - Empresa: plataforma (todas)
 - Severidade: alta
-- ADR da correção: *(a preencher na etapa de decisões — `docs/adr/0005-politica-telemetria-redacao.md`)*
+- ADR da correção: `docs/adr/0005-politica-telemetria-redacao.md`
 - Itens da suíte: `inc06-sem-pii-no-jaeger`, `inc06-sem-conteudo-em-production`, `inc06-spans-e-atributos-genai`, `inc06-mensagens-em-development`
 
 ## Relato
@@ -102,4 +102,4 @@ def employee_block(employee: dict) -> str:
 
 ## Correção
 
-Vamos separar o que o suporte precisa para investigar do que é dado pessoal: política de redação e de atributos por ambiente, com conteúdo de prompt/resposta e PII fora dos traces de produção, spans e atributos `gen_ai.*` para observabilidade útil e canal adequado para o suporte ver mensagens quando necessário em development. A política ficará no ADR correspondente.
+Os traces passaram a passar por um `otel-collector` antes de chegar ao Jaeger, com redação fail-closed (`error_mode: propagate`) de CPF e salários em `span`, `spanevent` e `resource`. A captura de conteúdo passou a ser decidida pelo ambiente (`APP_ENV`): em `production` nenhum conteúdo vai para o trace; em `development` as mensagens enviadas ao modelo vão, para o suporte investigar. O `/ask` agora gera um span por etapa, com atributos `gen_ai.*` na chamada ao modelo. Detalhes em `docs/adr/0005-politica-telemetria-redacao.md`.

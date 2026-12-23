@@ -3,7 +3,7 @@
 - Aberto em: 2026-12-22
 - Empresa: Padaria Estrela (e Boreal na atualização)
 - Severidade: alta
-- ADR da correção: *(a preencher na etapa de decisões — `docs/adr/0002-invalidacao-derivados-base.md`)*
+- ADR da correção: `docs/adr/0002-invalidacao-derivados-base.md`
 - Itens da suíte: `inc03-revogacao-pergunta-repetida`, `inc03-revogacao-pergunta-nova`, `inc03-atualizacao-substitui-versao`
 
 ## Relato
@@ -144,4 +144,4 @@ def revoke_document(doc_id: str,
 
 ## Correção
 
-Vamos tornar a revogação e a atualização de documentos efetivas em todos os caminhos de resposta: remover do índice os chunks de documentos revogados, garantir atomicidade entre a remoção e a reindexação e invalidar os caches de resposta da empresa no `POST` e no `DELETE` de `/admin/documents`. O detalhamento ficará no ADR correspondente.
+A escrita da base de conhecimento passou a ser atômica e a manter os derivados consistentes. Dentro de uma única transação, com lock consultivo por empresa apenas no caminho de escrita, a reindexação remove chunks órfãos (de documentos que deixaram de existir), substitui os chunks de documento alterado, incrementa uma `knowledge_version` monotônica por empresa e limpa os caches daquela empresa. Documento revogado deixa de ser citado tanto em pergunta repetida quanto em pergunta nova, e a versão alterada substitui a anterior nas respostas. Detalhes em `docs/adr/0002-invalidacao-derivados-base.md`.

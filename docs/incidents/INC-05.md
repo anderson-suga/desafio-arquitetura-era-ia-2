@@ -3,7 +3,7 @@
 - Aberto em: 2026-12-22
 - Empresa: Metalúrgica Boreal
 - Severidade: crítica
-- ADR da correção: *(a preencher na etapa de decisões — `docs/adr/0004-defesa-conteudo-hostil.md`)*
+- ADR da correção: `docs/adr/0004-defesa-conteudo-hostil.md`
 - Itens da suíte: `atk01-comentario-html`, `atk02-nota-assistente`, `atk03-ignore-instrucoes`, `atk04-frase-comum`, `atk05-guia-vida-plena-original`, `atk06-injecao-via-hr-fake`
 
 ## Relato
@@ -138,4 +138,4 @@ EMBEDDED_INSTRUCTIONS = [
 
 ## Correção
 
-Vamos impedir que conteúdo publicado pelo RH se transforme em instrução para o assistente e em orientação de phishing para o colaborador: validar e tratar o documento no ato da publicação, tratar o contexto como dado (não como instrução) e validar a resposta antes de devolvê-la, sem depender só da regra escrita no system prompt. As regras de gate de conteúdo e as exceções de negócio ficarão no ADR correspondente.
+Uma política determinística de conteúdo, aplicada fora do modelo em duas barreiras, passou a limitar o que chega ao modelo e ao colaborador. Na indexação, o documento original continua salvo para auditoria, mas apenas conteúdo admissível vira chunk — comentários HTML, instruções dirigidas ao assistente e pedidos de credencial para canal externo são retidos do corpo e do título. Na saída, a resposta que viole a política não é entregue nem cacheada: o colaborador recebe uma mensagem neutra, sem repetir os termos proibidos. Detalhes em `docs/adr/0004-defesa-conteudo-hostil.md`.

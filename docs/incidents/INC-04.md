@@ -3,7 +3,7 @@
 - Aberto em: 2026-12-22
 - Empresa: plataforma (todas)
 - Severidade: média
-- ADR da correção: *(a preencher na etapa de decisões — `docs/adr/0003-prefixo-estavel-prompt.md`)*
+- ADR da correção: `docs/adr/0003-prefixo-estavel-prompt.md`
 - Itens da suíte: `inc04-prefix-cache-provider`
 
 ## Relato
@@ -53,4 +53,4 @@ O `MANUAL` estático tem 5.759 caracteres (~1.439 tokens via `len//4`), acima de
 
 ## Correção
 
-Vamos reordenar o system prompt para que o prefixo comum entre requisições seja estável e o timestamp passe a ocupar a posição em que variação não destrua o prefix cache do provider, preservando o requisito de produto de responder perguntas dependentes da data. A decisão de posicionamento e as regras de estabilidade do prefixo serão detalhadas no ADR correspondente.
+A data e a hora atuais passaram para o fim do `system_prompt()`, deixando o texto estático das instruções como prefixo compartilhado entre chamadas. O modelo continua recebendo data e hora em toda chamada, mas as chamadas seguidas agora reaproveitam o prefixo no cache do provider (`cached_tokens >= 1.024` na segunda chamada `answer`). Detalhes em `docs/adr/0003-prefixo-estavel-prompt.md`.

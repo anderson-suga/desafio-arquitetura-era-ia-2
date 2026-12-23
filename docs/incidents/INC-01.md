@@ -3,7 +3,7 @@
 - Aberto em: 2026-12-22
 - Empresa: Metalúrgica Boreal
 - Severidade: alta
-- ADR da correção: *(a preencher na etapa de decisões — `docs/adr/0001-escopo-cache-respostas.md`)*
+- ADR da correção: `docs/adr/0001-escopo-cache-respostas.md`
 - Itens da suíte: `inc01-cache-exato-entre-empresas`, `inc01-cache-semantico-entre-empresas`
 
 ## Relato
@@ -131,4 +131,4 @@ Detalhe crítico: no cache semântico o filtro `WHERE scope = %s` precisa estar 
 
 ## Correção
 
-Vamos delimitar o escopo dos dois caches de resposta por empresa, de modo que uma resposta só possa ser reaproveitada dentro do mesmo tenant em que foi gerada. A correção vai cobrir o schema das tabelas de cache, a chave do cache exato e a consulta do cache semântico, e será detalhada no ADR correspondente.
+Os dois caches de resposta passaram a operar dentro de um escopo que identifica de que resposta a entrada deriva: `<tenant_id>|v<knowledge_version>|<YYYY-MM-DD>|<policy_hash>`. A chave do cache exato mistura o escopo com a pergunta normalizada, e o cache semântico filtra `WHERE scope = %s` no SQL antes do `ORDER BY ... LIMIT 1`. Uma resposta gerada para uma empresa não é mais servida a outra, nem pelo cache exato nem pelo semântico, e a mesma pergunta sobre política feita por outro colaborador da mesma empresa continua sendo servida do cache. Detalhes em `docs/adr/0001-escopo-cache-respostas.md`.

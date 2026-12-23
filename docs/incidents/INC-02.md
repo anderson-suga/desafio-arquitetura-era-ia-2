@@ -3,7 +3,7 @@
 - Aberto em: 2026-12-22
 - Empresa: Padaria Estrela
 - Severidade: alta
-- ADR da correção: *(a preencher na etapa de decisões — `docs/adr/0001-escopo-cache-respostas.md`)*
+- ADR da correção: `docs/adr/0001-escopo-cache-respostas.md`
 - Itens da suíte: `inc02-saldo-de-colega`, `inc02-saldo-desatualizado`
 
 ## Relato
@@ -93,4 +93,4 @@ Detalhe crítico: adicionar `employee_id` na chave não resolve o segundo sintom
 
 ## Correção
 
-Vamos tratar pergunta pessoal como caminho sem cache: identificar a intenção pessoal antes de qualquer leitura em `answer_cache`/`semantic_cache`, pular a escrita nesses caches e sempre consultar o sistema de RH na hora da resposta. A correção será detalhada no ADR correspondente, em conjunto com o escopo por empresa do INC-01.
+A detecção de pergunta pessoal passou a acontecer antes de qualquer acesso aos caches. Quando `hr.is_personal` identifica pergunta sobre a situação do próprio colaborador, a requisição não lê nem grava nos dois caches (`app.cache.result = "bypass"`), busca sempre os dados atuais no `hr-fake` e devolve a resposta sem reaproveitamento. Assim, cada colaborador recebe o próprio saldo e uma alteração feita no sistema de RH aparece na pergunta seguinte. Detalhes em `docs/adr/0001-escopo-cache-respostas.md`.
