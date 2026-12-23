@@ -11,7 +11,7 @@ from pathlib import Path
 
 import psycopg
 
-from . import cache, config, db, llm
+from . import cache, config, db, guard, llm
 
 log = logging.getLogger("assistant.knowledge")
 
@@ -91,6 +91,15 @@ def _remove_orphans(conn: psycopg.Connection, tenant_id: str, doc_ids: list[str]
     return deleted
 
 
+def _chunking_hash(title: str, content: str) -> str:
+    """Hash do que de fato vira chunk: inclui a versao da politica de conteudo.
+
+    Assim um endurecimento da politica força a reindexacao dos documentos ja
+    publicados, e o conteudo retido hoje nao sobrevive a uma regra nova.
+    """
+    return content_hash(title, content) + f"+p{guard.POLICY_VERSION}"
+
+
 def _sync_chunks(conn: psycopg.Connection, tenant_id: str) -> tuple[dict, bool]:
     """Reconcilia chunks com os documentos atuais, dentro da transação de escrita."""
     documents = conn.execute(
@@ -108,18 +117,23 @@ def _sync_chunks(conn: psycopg.Connection, tenant_id: str) -> tuple[dict, bool]:
     if orphans:
         changed = True
 
-    for doc_id, title, content, doc_hash in documents:
+    for doc_id, title, content, _doc_hash in documents:
+        doc_hash = _chunking_hash(title, content)
         if indexed.get(doc_id) == doc_hash:
             summary["unchanged"].append(doc_id)
             continue
-        pieces = chunk(title, content)
+        # barreira 1: so conteudo admissivel vira chunk (corpo e titulo)
+        safe_title, safe_content, retained = guard.filter_document(doc_id, title, content)
+        if retained:
+            summary.setdefault("retained", []).append(doc_id)
+        pieces = chunk(safe_title, safe_content)
         vectors = llm.embed(pieces) if pieces else []
         conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, doc_id))
         for ordinal, (text, vector) in enumerate(zip(pieces, vectors)):
             conn.execute(
                 "INSERT INTO chunks (tenant_id, doc_id, doc_hash, ordinal, title, content, embedding) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
-                (tenant_id, doc_id, doc_hash, ordinal, title, text, db.vector_literal(vector)),
+                (tenant_id, doc_id, doc_hash, ordinal, safe_title, text, db.vector_literal(vector)),
             )
         summary["indexed"].append(doc_id)
         changed = True

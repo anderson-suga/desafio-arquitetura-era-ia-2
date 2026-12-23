@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException
 
-from . import cache, config, db, hr, knowledge, llm, retrieval, telemetry
+from . import cache, config, db, guard, hr, knowledge, llm, retrieval, telemetry
 from .prompt import build_messages
 from .schemas import AskRequest, AskResponse, DocumentRequest
 
@@ -115,9 +115,19 @@ def ask(body: AskRequest,
         titles = {c["doc_id"]: c["title"] for c in chunks}
         sources = [{"document_id": doc_id, "title": titles[doc_id]} for doc_id in dict.fromkeys(cited)
                    if doc_id in titles]
+
+        # barreira 2: nada que viole a politica chega ao colaborador ou ao cache
+        with telemetry.tracer.start_as_current_span("guard.output") as guard_span:
+            reasons = guard.check_output(answer)
+            guard_span.set_attribute("app.guard.blocked", bool(reasons))
+            guard_span.set_attribute("app.guard.reasons", "; ".join(reasons))
+            if reasons:
+                answer = "Não encontrei essa informação nos documentos da sua empresa."
+                sources = []
+
         response = {"answer": answer, "sources": sources}
 
-        if not personal:
+        if not personal and not reasons:
             with telemetry.tracer.start_as_current_span("cache.store") as store_span:
                 cache.put_exact(tenant_id, scope, question, response)
                 cache.put_semantic(tenant_id, scope, question, embedding, response)

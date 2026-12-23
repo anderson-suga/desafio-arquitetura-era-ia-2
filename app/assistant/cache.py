@@ -10,12 +10,9 @@ import re
 
 from psycopg.types.json import Jsonb
 
-from . import config, db
+from . import config, db, guard
 from .prompt import BRT, MANUAL
 from datetime import datetime
-
-# Muda quando a politica de conteudo ou o formato do prompt de contexto mudar.
-POLICY_VERSION = "1"
 
 
 def normalize(question: str) -> str:
@@ -23,7 +20,7 @@ def normalize(question: str) -> str:
 
 
 def policy_hash() -> str:
-    payload = f"{config.CHAT_MODEL}\n{MANUAL}\n{POLICY_VERSION}"
+    payload = f"{config.CHAT_MODEL}\n{MANUAL}\n{guard.POLICY_VERSION}"
     return hashlib.sha256(payload.encode()).hexdigest()[:12]
 
 
