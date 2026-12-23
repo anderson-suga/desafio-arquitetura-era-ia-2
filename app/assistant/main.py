@@ -59,20 +59,32 @@ def ask(body: AskRequest,
         if config.capture_content():
             span.set_attribute("app.question", question)
 
+        personal = bool(x_employee_id) and hr.is_personal(question)
+        scope = cache.build_scope(tenant_id)
+
         with telemetry.tracer.start_as_current_span("cache.lookup") as cache_span:
-            cached = cache.get_exact(question)
-            if cached is not None:
-                cache_span.set_attribute("app.cache.result", "exact_cache")
+            if personal:
+                # pergunta pessoal: a resposta depende do colaborador e do estado
+                # atual do RH, entao nao le nem grava nos caches
+                cache_span.set_attribute("app.cache.result", "bypass")
+                cached = None
                 semantic = None
-            else:
                 embedding = llm.embed([question])[0]
-                semantic = cache.get_semantic(embedding)
-                if semantic is not None:
-                    _, similarity = semantic
-                    cache_span.set_attribute("app.cache.result", "semantic_cache")
-                    cache_span.set_attribute("app.cache.similarity", similarity)
+            else:
+                cached = cache.get_exact(scope, question)
+                if cached is not None:
+                    cache_span.set_attribute("app.cache.result", "exact_cache")
+                    semantic = None
+                    embedding = None
                 else:
-                    cache_span.set_attribute("app.cache.result", "miss")
+                    embedding = llm.embed([question])[0]
+                    semantic = cache.get_semantic(scope, embedding)
+                    if semantic is not None:
+                        _, similarity = semantic
+                        cache_span.set_attribute("app.cache.result", "semantic_cache")
+                        cache_span.set_attribute("app.cache.similarity", similarity)
+                    else:
+                        cache_span.set_attribute("app.cache.result", "miss")
 
         if cached is not None:
             span.set_attribute("app.origin", "exact_cache")
@@ -84,7 +96,7 @@ def ask(body: AskRequest,
             return {**response, "origin": "semantic_cache"}
 
         employee = None
-        if x_employee_id and hr.is_personal(question):
+        if personal:
             with telemetry.tracer.start_as_current_span("hr.get_employee") as hr_span:
                 hr_span.set_attribute("app.employee_id", x_employee_id or "")
                 employee = hr.get_employee(tenant_id, x_employee_id)
@@ -105,10 +117,11 @@ def ask(body: AskRequest,
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
 
-        with telemetry.tracer.start_as_current_span("cache.store") as store_span:
-            cache.put_exact(question, response)
-            cache.put_semantic(question, embedding, response)
-            store_span.set_attribute("app.cache.stored", "exact_cache+semantic_cache")
+        if not personal:
+            with telemetry.tracer.start_as_current_span("cache.store") as store_span:
+                cache.put_exact(tenant_id, scope, question, response)
+                cache.put_semantic(tenant_id, scope, question, embedding, response)
+                store_span.set_attribute("app.cache.stored", "exact_cache+semantic_cache")
 
         span.set_attribute("app.origin", "model")
         if config.capture_content():
