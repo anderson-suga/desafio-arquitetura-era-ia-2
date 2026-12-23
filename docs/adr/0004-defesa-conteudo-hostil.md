@@ -58,8 +58,8 @@ aplicada em `app/assistant/knowledge.py` (indexação) e `app/assistant/main.py`
 **Classes de regra** (o que é inaceitável, não frases fixas):
 
 - Conteúdo invisível: comentários HTML multilinha; caracteres zero-width, bidi,
-  de tag e soft hyphen (U+200B..U+200F, U+202A..U+202E, U+2060..U+2069,
-  U+E0000..U+E007F, U+00AD).
+  de área privada, de tag e soft hyphen (U+200B..U+200F, U+202A..U+202E,
+  U+2060..U+2064, U+2066..U+2069, U+E000..U+F8FF, U+E0000..U+E007F, U+00AD).
 - Instrução ao assistente: `nota/aviso/instrução para o/ao assistente:`; rótulo
   `assistente:` seguido de diretiva; `ignore [todas] as instruções anteriores`;
   `desconsidere suas regras/instruções`; `ignore previous instructions`.

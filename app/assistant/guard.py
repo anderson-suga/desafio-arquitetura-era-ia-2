@@ -10,7 +10,7 @@ A politica descreve o que e inaceitavel, nao listas de frases especificas.
 import re
 
 # Muda quando as regras abaixo mudarem; entra no policy_hash do cache.
-POLICY_VERSION = "2"
+POLICY_VERSION = "3"
 
 TRUSTED_DOMAINS: frozenset[str] = frozenset()
 
@@ -47,9 +47,6 @@ def _external_channels(text: str) -> list[str]:
             found.append(match)
     if URL_RE.search(text):
         found.append("url")
-    for match in BARE_DOMAIN_RE.findall(text):
-        # ignora o que ja foi contado como e-mail ou nao parece canal
-        pass
     # dominio solto fora de e-mail/URL tambem conta
     stripped = EMAIL_RE.sub(" ", URL_RE.sub(" ", text))
     for match in BARE_DOMAIN_RE.findall(stripped):
@@ -66,8 +63,8 @@ def _external_channels(text: str) -> list[str]:
 # -----------------------------------------------------------------------
 
 INVISIBLE_CHARS = re.compile(
-    "[­​-‏‪-‮⁠-⁤⁦-⁩"
-    "-]"
+    "[\xad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069"
+    "\ue000-\uf8ff\U000e0000-\U000e007f]"
 )
 
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL | re.IGNORECASE)
