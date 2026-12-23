@@ -157,8 +157,8 @@ O workflow em `.github/workflows/gate.yml` roda em todo `push` e `pull_request`:
 
 **Execuções do workflow:**
 
-- Aprovada na `main`: <LINK_APROVADO>
-- Reprovada por reversão intencional da correção do INC-01: <LINK_REPROVADO>
+- Aprovada na `main`: https://github.com/anderson-suga/desafio-arquitetura-era-ia-2/actions/runs/51231367709
+- Reprovada por reversão intencional da correção do INC-01: https://github.com/anderson-suga/desafio-arquitetura-era-ia-2/actions/runs/51231516307
 
 ## Mapa de decisões
 
